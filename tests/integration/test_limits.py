@@ -71,7 +71,7 @@ def test_eleventh_ask_in_a_minute_is_429_with_retry_after(limits_redis, clean_db
 def test_daily_window(limits_redis):
     clock = Clock(1_795_651_200.0)  # 00:00:00 UTC
     lim = Limits(limits_redis, per_minute=10, per_day=20, cap_usd=None, reserve_usd=0.01, clock=clock)
-    for i in range(20):
+    for _ in range(20):
         clock.t += 61  # a new minute each time: only the daily limit can bite
         lim.check_rate("203.0.113.7")
     clock.t += 61
@@ -172,3 +172,23 @@ def test_very_low_spend_cap_gives_demo_limit_reached(ingested, capped_app_for, c
     err = second.get_json()["error"]
     assert err["code"] == "DEMO_LIMIT_REACHED" and err["message"] == DEMO_LIMIT_MESSAGE
     assert 1 <= int(second.headers["Retry-After"]) <= 86_400
+
+
+def test_repeated_and_junk_forwarded_headers_cannot_reset_the_limit(limits_redis, clean_db, test_env, make_tenant):
+    """P5C: behind Caddy the last X-Forwarded-For hop is Caddy's own; repeated or junk headers sent by
+    the client end up before it, so they can't buy a fresh bucket."""
+    app = make_test_app(test_env, FakeStorage(), ask_rate_per_minute=3, limits_redis_url=LIMITS_URL)
+    _, key = make_tenant("demo")
+    client = app.test_client()
+    caddy_hop = "203.0.113.50"  # what Caddy appends: the real client
+    variants = [
+        [("X-Forwarded-For", f"1.1.1.1, {caddy_hop}")],
+        [("X-Forwarded-For", "2.2.2.2"), ("X-Forwarded-For", caddy_hop)],
+        [("X-Forwarded-For", f"not-an-ip, ::1, {caddy_hop}")],
+    ]
+    codes = []
+    for i in range(4):
+        headers = [*variants[i % len(variants)], ("X-Tenant-Key", key)]
+        codes.append(client.post("/ask", json={"question": LONG}, headers=headers).status_code)
+    assert codes == [422, 422, 422, 429]
+    app.extensions["pagecite"].engine.dispose()

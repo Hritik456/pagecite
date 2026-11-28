@@ -14,7 +14,7 @@ from sqlalchemy import text
 from apps.api.models import StageName
 from apps.worker.stages import run_stage
 from apps.worker.tasks import chunk, embed, parse
-from tests.conftest import Recorder, make_worker_ctx
+from tests.conftest import make_worker_ctx
 from tests.db.test_pipeline import SAMPLE, upload
 from tests.helpers import auth
 

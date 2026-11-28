@@ -128,11 +128,11 @@ def parse_docx(data: bytes) -> list[Page]:
     for para in document.paragraphs:
         parts: list[str] = []
 
-        def flush_paragraph() -> None:
-            line = "".join(parts).strip()
+        def flush_paragraph() -> None:  # called only within this iteration, so `parts` is never stale
+            line = "".join(parts).strip()  # noqa: B023 (same iteration)
             if line:
                 pages[-1].append(line)
-            parts.clear()
+            parts.clear()  # noqa: B023 (same iteration)
 
         for el in para._p.iter():
             if el.tag == _TEXT_TAG and el.text:

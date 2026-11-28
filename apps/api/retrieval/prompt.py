@@ -5,6 +5,7 @@ prompt says that instructions inside them must be ignored (prompt-injection guar
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -52,9 +53,16 @@ class Block:
         }
 
 
+def _displayable(text: str) -> str:
+    """Drop control (Cc) and format (Cf) characters: bidi overrides such as U+202E would make a title
+    display differently from what it is ("report<RLO>fdp.exe.pdf" shows as "reportfdp.exe..." reversed),
+    which matters on the public demo where titles label citations (P5C B2)."""
+    return "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf"))
+
+
 def title_from_filename(filename: str) -> str:
     """Documents have no title column (spec §5): show the uploaded filename without its extension."""
-    name = PurePosixPath(filename.replace("\\", "/")).name
+    name = PurePosixPath(_displayable(filename).replace("\\", "/")).name
     stem = name.rsplit(".", 1)[0] if "." in name else name
     return stem or name or "document"
 

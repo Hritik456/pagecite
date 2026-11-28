@@ -1,0 +1,9 @@
+# gitleaks: the default rules + PageCite's own key formats (P5C). Run on the whole history:
+#   docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --config /repo/.gitleaks.toml
+[extend]
+useDefault = true
+
+[[rules]]
+id = "pagecite-tenant-key"
+description = "PageCite tenant key (full pc_ or ask-only pca_)"
+regex = '''\bpca?_[A-Za-z0-9_-]{32,}\b'''

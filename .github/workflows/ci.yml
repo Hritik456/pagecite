@@ -63,6 +63,16 @@ jobs:
         # the real-Tesseract test skips when tesseract is not installed.
         run: uv run pytest -q
 
+  lint:
+    name: lint (ruff, bug rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: ruff (F, B, S, BLE, ASYNC, PLE; triage in pyproject.toml)
+        run: uv run --frozen --only-dev ruff check apps eval load scripts tests
+
   web:
     name: web build
     runs-on: ubuntu-latest

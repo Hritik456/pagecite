@@ -25,9 +25,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "fpdf2>=2.8",
+    "hypothesis>=6.170.23",
+    "mypy>=2.4.1",
     "pytest>=8.3",
     "pyyaml>=6.0.4",
     "requests>=2.32",
+    "ruff>=0.17.6",
 ]
 
 [build-system]
@@ -44,3 +47,28 @@ addopts = '-m "not integration"'
 markers = [
     "integration: needs the compose MinIO + MySQL (docker compose up -d mysql flyway-test minio minio-init)",
 ]
+
+# P5C static analysis: bug-finding rule sets only (no style rules). Triage in docs/testing/bug-hunt.md.
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["F", "B", "S", "BLE", "ASYNC", "PLE"]
+ignore = [
+    "B905",  # zip() without strict=: every zip here pairs lists whose lengths are checked first (e.g. EMBEDDING_SHAPE)
+    "S311",  # random.Random: deterministic fakes and sample generators, never for secrets (secrets.token_* is used for keys)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Local operator scripts and harnesses: they run docker/git/flask by name and build SQL from constants.
+"scripts/**" = ["S603", "S607", "S608"]
+"eval/**" = ["S603", "S607"]
+"load/**" = ["S603", "S607"]
+"tests/**" = ["S101", "S105", "S106", "S108", "S311", "S603", "S607", "S608"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+check_untyped_defs = false
+warn_unused_ignores = false
