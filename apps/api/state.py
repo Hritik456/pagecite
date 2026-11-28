@@ -44,6 +44,16 @@ def build_retrieval(state: "AppState"):
     from .search_index import index_config, make_redis
 
     s = state.settings
+    if s.providers == "fake":  # dev only (Settings refuses it in production): no network, no cost
+        from apps.worker.embedding import FakeEmbedder
+
+        from .retrieval.fake import FakeStreamingLLM
+
+        return RetrievalDeps(
+            settings=s, sessions=state.sessions, redis=make_redis(s.redis_url), index=index_config(s),
+            embedder=FakeEmbedder(dim=s.embed_dim, model=s.openai_embed_model),
+            llm=FakeStreamingLLM(delay_s=s.fake_stream_delay_s),
+        )
     key = s.openai_api_key.get_secret_value() if s.openai_api_key else ""
     return RetrievalDeps(
         settings=s,

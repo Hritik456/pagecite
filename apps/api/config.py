@@ -98,6 +98,11 @@ class Settings(BaseSettings):
     spend_reserve_usd: float = 0.01  # reserved before each /ask (worst case), settled to the actual cost
     ask_max_chars: int = 500
 
+    # openai | fake. fake (dev only, docker-compose.fake.yml): FakeEmbedder + FakeStreamingLLM, no network,
+    # no cost. Refused with APP_ENV=production, like fault injection.
+    providers: str = "openai"
+    fake_stream_delay_s: float = 0.0  # fake only: seconds per streamed word (load tests)
+
     # Build identity: baked into the image (Dockerfile ARG), shown by /health.
     git_sha: str = "dev"
 
@@ -138,6 +143,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_faults_in_production(self) -> "Settings":
+        if self.providers not in ("openai", "fake"):
+            raise ValueError("PROVIDERS must be openai or fake")
+        if self.app_env.lower() == "production" and self.providers != "openai":
+            raise ValueError("PROVIDERS=fake is not allowed with APP_ENV=production")
         if self.app_env.lower() == "production":
             fault_vars = sorted(k for k in os.environ if k.upper().startswith(FAULT_ENV_PREFIX))
             if self.fault_embed_429_prefix or fault_vars:

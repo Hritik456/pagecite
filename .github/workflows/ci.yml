@@ -94,7 +94,7 @@ jobs:
       - name: docker-compose.prod.yml renders
         run: |
           printf '%s\n' SITE_ADDRESS=pagecite.duckdns.org MYSQL_DATABASE=pagecite MYSQL_USER=pagecite \
-            MYSQL_PASSWORD=x MYSQL_ROOT_PASSWORD=y > /tmp/ci.env
+            MYSQL_PASSWORD=x MYSQL_ROOT_PASSWORD=y S3_ORIGIN=https://example.s3.ap-south-1.amazonaws.com > /tmp/ci.env
           cp /tmp/ci.env .env  # env_file: .env (the real one only exists on the server)
           IMAGE_TAG=${{ github.sha }} docker compose -f docker-compose.prod.yml --env-file /tmp/ci.env --profile migrate config -q
           rm .env

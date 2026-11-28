@@ -54,7 +54,7 @@ def create_app(
 
     @app.get("/health", endpoint="health")
     def health():
-        return jsonify({"status": "ok", "sha": settings.git_sha})
+        return jsonify({"status": "ok", "sha": settings.git_sha, "providers": settings.providers})
 
     app.register_blueprint(batches_bp)
     app.register_blueprint(documents_bp)
