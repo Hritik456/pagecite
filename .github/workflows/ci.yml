@@ -94,6 +94,12 @@ jobs:
           if grep -rEn 'pca?_[A-Za-z0-9_-]{20,}' dist; then
             echo "::error::a pc_/pca_ key is in the web bundle"; exit 1
           fi
+      - name: Playwright smoke (@smoke specs mock the API; no stack needed)
+        run: |
+          npx playwright install --with-deps chromium
+          npx vite preview --port 4173 --strictPort &
+          for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+          E2E_BASE_URL=http://localhost:4173 npm run e2e:smoke
 
   deploy-config:
     name: deploy config
