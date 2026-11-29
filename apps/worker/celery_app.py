@@ -53,6 +53,10 @@ app = Celery(
 app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
+    # P5C B4: a task that still fails (e.g. the database down past every retry) is NOT acked: the broker
+    # redelivers it after the visibility timeout instead of losing it, and the attempt limit (committed
+    # early in begin_stage) still sends a real poison document to the DLQ.
+    task_acks_on_failure_or_timeout=False,
     worker_prefetch_multiplier=1,  # a long OCR task must not hold other tasks hostage
     task_ignore_result=True,
     broker_transport_options={

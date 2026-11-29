@@ -192,3 +192,39 @@ def test_repeated_and_junk_forwarded_headers_cannot_reset_the_limit(limits_redis
         codes.append(client.post("/ask", json={"question": LONG}, headers=headers).status_code)
     assert codes == [422, 422, 422, 429]
     app.extensions["pagecite"].engine.dispose()
+
+
+def test_thirty_concurrent_asks_never_push_spend_past_the_cap(limits_redis):
+    """P5C race: 30 requests reserve, work, and settle concurrently; a sampler watches the total meanwhile."""
+    import random
+    import time
+
+    lim = Limits(limits_redis, None, None, cap_usd=0.05, reserve_usd=0.01)  # room for 5 reservations at once
+    stop = threading.Event()
+    peak = [0.0]
+
+    def sampler():
+        while not stop.is_set():
+            peak[0] = max(peak[0], lim.spent_today_usd())
+
+    def ask():
+        try:
+            res = lim.reserve()
+        except AppError:
+            return "refused"
+        time.sleep(random.uniform(0, 0.02))  # the model call
+        lim.settle(res, random.uniform(0.001, 0.004), complete=True)
+        return "served"
+
+    watcher = threading.Thread(target=sampler)
+    watcher.start()
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(ask())) for _ in range(30)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    stop.set()
+    watcher.join()
+    assert peak[0] <= 0.05 + 1e-9, peak[0]
+    assert lim.spent_today_usd() <= 0.05 and results.count("served") >= 5

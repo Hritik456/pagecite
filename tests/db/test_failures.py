@@ -261,3 +261,46 @@ def test_dead_letters_list_is_tenant_scoped(client, fake_storage, tenant_key, ma
     client.post(f"/documents/{bad}/replay", headers=auth(tenant_key))
     assert client.get("/dead-letters", headers=auth(tenant_key)).get_json()["deadLetters"] == []
     assert len(client.get("/dead-letters?all=1", headers=auth(tenant_key)).get_json()["deadLetters"]) == 1
+
+
+# --- P5C B4: the database itself fails (outside the handler's error classification) ----------------
+
+
+def _db_down(*args, **kwargs):
+    from sqlalchemy.exc import OperationalError
+
+    raise OperationalError("SELECT 1", {}, Exception("(2013, 'Lost connection to MySQL server during query')"))
+
+
+def test_db_down_at_begin_stage_is_retried_not_lost(ctx, monkeypatch):
+    """MySQL restarting while a task starts: the error must become a Celery retry. Before the fix it
+    escaped as a raw OperationalError; with acks_late Celery acked the failed task, the message was
+    lost and the document stayed UPLOADED forever (found by scripts/failure_drill.py)."""
+    import apps.worker.stages as stages
+
+    monkeypatch.setattr(stages, "begin_stage", _db_down)
+    task = FakeTask()
+    with pytest.raises(RetryCalled):
+        run_stage(ctx, StageName.PARSE, 999_999, 1, lambda *a: {}, task=task)
+    assert len(task.retries_requested) == 1 and task.retries_requested[0] >= 1
+
+
+def test_db_down_while_recording_a_failure_is_retried_not_lost(ctx, doc_id, monkeypatch):
+    """The handler fails and MySQL is gone, so even mark_retry_wait/dead_letter can't write: retry anyway
+    (before the fix: raw OperationalError, acked, the stage stuck RUNNING forever)."""
+    import apps.worker.stages as stages
+
+    monkeypatch.setattr(stages, "mark_retry_wait", _db_down)
+    monkeypatch.setattr(stages, "dead_letter", _db_down)
+    task = FakeTask()
+    with pytest.raises(RetryCalled):
+        run_stage(ctx, StageName.PARSE, doc_id, 1, lambda *a: _db_down(), task=task)
+
+
+def test_db_down_with_retries_exhausted_is_not_acked_away():
+    """Backstop: a task that still fails is not acked (redelivered after the visibility timeout; the
+    attempt limit, committed early, sends a real poison document to the DLQ)."""
+    from apps.worker.celery_app import app
+
+    assert app.conf.task_acks_late is True
+    assert app.conf.task_acks_on_failure_or_timeout is False
