@@ -45,8 +45,10 @@ Branch `p5c-hardening` (from `p5b-deploy`).
 | XSS | a hostile answer (`<script>`, `<img onerror>`, `[x](javascript:…)`) from the fake LLM through the real backend, plus a document with an HTML filename as citation title; and a mocked SSE with an HTML title | rendered as text: no dialog, no injected `img`/`script`/`javascript:` link, `window.__pwned` never set. The render path uses React text nodes only (no `dangerouslySetInnerHTML`, no markdown, `window.open` only to the server's presigned URL with `opener = null`) |
 | Security headers | Caddy: CSP (`default-src 'self'`, `script-src`/`style-src 'self'`, `connect-src 'self' {$S3_ORIGIN}`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri`, `form-action`), Permissions-Policy, nosniff, Referrer-Policy, X-Frame-Options, HSTS | added the CSP and Permissions-Policy (they were missing); the S3 origin comes from `S3_ORIGIN` (prod: the bucket's regional host); no CSP violations in the E2E run |
 | Accessibility | axe-core on the console | 0 violations |
+| Stress (prod memory limits, fake) | k6: 50 concurrent SSE `/ask` for 60 s + a spike 0→100 (docs/results.md) | 3,995 requests, 0 failed, p95 2.93 s; API peak 199/288 MiB; 0 OOM kills, 0 restarts, no pool exhaustion or worker timeout |
 
 ## Remaining (not done in this pass)
 - **B5** (open, above): a reconcile for broker-lost messages.
+- **500-PDF ingest stress** under the prod limits (the P5A load test covers 200 documents; the breaking point is not measured).
+- **eslint** for the web app (see above).
 - `scripts/chaos_embed.py` re-run with `PROVIDERS=fake` (the P3 redelivery path is covered by the drill + P3's own runs).
-- **eslint** for the web app (tsc covers types; new dependencies and config deferred).
