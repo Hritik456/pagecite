@@ -1,1 +1,76 @@
+@import "@fontsource-variable/newsreader/opsz.css";
+@import "@fontsource-variable/newsreader/opsz-italic.css";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+@import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
+
+@theme {
+  /* Direction A: Margin Notes */
+  --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --color-paper: #f5f7f6;
+  --color-ink: #1d2733;
+  --color-pencil: #5b6573;
+  --color-rule: #cdd3d8;
+  --color-hl: #f6e27a;
+  --color-proof: #b42318;
+
+  /* Direction B: Index Tabs */
+  --font-archivo: "Archivo Variable", system-ui, sans-serif;
+  --color-b-ink: #1f2430;
+  --color-b-muted: #4a5060;
+  --color-b-grey: #eef0f3;
+  --color-ultra: #2638c9;
+  --color-sage: #bbd5c4;
+  --color-sky: #c3d8f0;
+  --color-lilac: #d8cff0;
+  --color-straw: #ebdd9a;
+  --color-signal: #c0142d;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  html[data-direction="a"] body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  html[data-direction="b"] body {
+    background: #fff;
+    color: var(--color-b-ink);
+    font-family: var(--font-archivo);
+  }
+  /* One visible focus ring everywhere, in the direction's ink. */
+  :focus-visible {
+    outline: 2.5px solid currentColor;
+    outline-offset: 2px;
+  }
+  html[data-direction="a"] :focus-visible {
+    outline-color: var(--color-ink);
+  }
+  html[data-direction="b"] :focus-visible {
+    outline-color: var(--color-ultra);
+  }
+}
+
+@layer components {
+  /* The streaming caret: the only motion that is not a reply to the user. */
+  .caret-a,
+  .caret-b {
+    animation: caret 1s steps(2, start) infinite;
+  }
+  @keyframes caret {
+    to {
+      visibility: hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret-a,
+    .caret-b {
+      animation: none;
+    }
+  }
+}

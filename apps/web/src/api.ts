@@ -22,6 +22,9 @@ export type StageView = {
   status: "PENDING" | "RUNNING" | "RETRY_WAIT" | "SUCCEEDED" | "FAILED" | "CANCELLED";
   attempts: number;
   lastError?: string | null;
+  /** Server timestamps: a duration is only ever finishedAt - startedAt (never the client's clock). */
+  startedAt?: string | null;
+  finishedAt?: string | null;
 };
 
 export type DocumentView = {
@@ -100,12 +103,21 @@ export const cancelBatch = (key: string, batchId: number) =>
 
 export const REPLAYABLE = new Set(["FAILED", "INDEXED", "CANCELLED"]);
 
-export type Citation = { n: number; document_id: number; title: string; page: number; page_to: number };
+export type Citation = {
+  n: number;
+  document_id: number;
+  title: string;
+  page: number;
+  page_to: number;
+  /** The ~280-char window of the cited chunk that best matches the question (P5D). Plain text. */
+  quote?: string;
+};
 
 /** POST /ask as a stream. Throws ApiError for envelope errors (before streaming starts). */
-export async function askStream(key: string, question: string): Promise<Response> {
+export async function askStream(key: string, question: string, signal?: AbortSignal): Promise<Response> {
   const res = await fetch("/api/ask", {
     method: "POST",
+    signal,
     headers: { "X-Tenant-Key": key, "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({ question, stream: true }),
   });

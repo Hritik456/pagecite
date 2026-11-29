@@ -1,0 +1,114 @@
+"""Screenshot fixture for the web UI (P5D), on the running FAKE stack. No OpenAI calls.
+
+    uv run python scripts/shots_fixture.py setup      # tenant shots-<time>, ~12 RBI sample PDFs, an ask-only key
+    uv run python scripts/shots_fixture.py teardown   # purge exactly that tenant, delete the state file
+
+Refuses unless /health reports providers=fake. The keys are written only to apps/web/e2e/.shots.json
+(gitignored), never printed. Teardown deletes only the tenant whose id AND name match the state file,
+whose name starts with "shots-", and never a protected tenant (eval-rbi, demo).
+"""
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE = ROOT / "apps" / "web" / "e2e" / ".shots.json"
+PDF_DIR = ROOT / "corpus" / "rbi-pdfs"
+API = "http://localhost:8000/api"
+PROTECTED = {"eval-rbi", "demo"}
+PREFIX = "shots-"
+sys.path.insert(0, str(ROOT / "scripts"))
+import smoke_ingest  # noqa: E402
+
+
+def sample_files() -> list[str]:
+    """The documents behind the demo's example questions first, then others, 12 in all."""
+    golden = [json.loads(line) for line in (ROOT / "eval" / "golden.jsonl").read_text(encoding="utf-8").splitlines()]
+    wanted = {"s02", "s05", "s03", "s01", "s04", "s06", "i01", "b01"}
+    files: list[str] = []
+    for row in golden:
+        if row["id"] in wanted:
+            for exp in row["expected"]:
+                if exp["document"] not in files:
+                    files.append(exp["document"])
+    corpus = json.loads((ROOT / "eval" / "corpus.json").read_text(encoding="utf-8"))["files"]
+    for entry in corpus:
+        if len(files) >= 12:
+            break
+        if entry["file"] not in files and entry["pages"] <= 6:
+            files.append(entry["file"])
+    missing = [f for f in files if not (PDF_DIR / f).is_file()]
+    if missing:
+        raise SystemExit(f"missing in {PDF_DIR}: {missing[:3]} (run corpus/download-rbi-pdfs.ps1)")
+    return files
+
+
+def mysql(sql: str) -> str:
+    return subprocess.run(
+        ["docker", "compose", "exec", "-T", "mysql", "sh", "-c", f"mysql -N -upagecite -p\"$MYSQL_PASSWORD\" pagecite -e \"{sql}\""],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+def flask(*args: str) -> str:
+    return subprocess.run(
+        ["docker", "compose", "exec", "-T", "api", "flask", "--app", "apps.api", *args],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+
+
+def setup() -> int:
+    if requests.get(f"{API}/health", timeout=5).json().get("providers") != "fake":
+        print("refusing: the stack is not running with PROVIDERS=fake")
+        return 2
+    if STATE.exists():
+        print(f"refusing: {STATE.name} exists; run teardown first")
+        return 2
+    files = sample_files()
+    name = f"{PREFIX}{time.strftime('%Y%m%d-%H%M%S')}"
+    key = smoke_ingest.seed_tenant(name, max_batch_files=20)
+    tenant_id = int(mysql(f"SELECT id FROM tenants WHERE name='{name}'"))
+    batch_id, _ = smoke_ingest.upload(API, key, PDF_DIR, [{"file": f} for f in files])
+    view = smoke_ingest.wait(API, key, batch_id, 600)
+    ask_key = next(
+        line.split("=", 1)[1].strip() for line in flask("create-ask-key", "--tenant", str(tenant_id)).splitlines()
+        if line.startswith("ask_key=")
+    )
+    STATE.write_text(
+        json.dumps({"tenantId": tenant_id, "name": name, "key": key, "askKey": ask_key, "batchId": batch_id}),
+        encoding="utf-8",
+    )
+    statuses = {d["status"] for d in view["documents"]}
+    print(f"tenant {name} (id {tenant_id}) ready: {statuses}")
+    return 0 if statuses == {"INDEXED"} else 1
+
+
+def teardown() -> int:
+    if not STATE.exists():
+        return 0
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    tenant_id, name = int(state["tenantId"]), str(state["name"])
+    actual = mysql(f"SELECT name FROM tenants WHERE id={tenant_id}")
+    print(f"purge target: tenant id={tenant_id} name={name!r} (in MySQL: {actual!r})")
+    if not name.startswith(PREFIX) or name in PROTECTED or actual != name:
+        print("refusing: the id and name do not both match a shots- tenant")
+        return 2
+    out = subprocess.run(
+        ["docker", "compose", "exec", "-T", "api", "flask", "--app", "apps.api", "purge-tenant",
+         "--tenant", str(tenant_id), "--yes"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    print(out.stdout.strip() or out.stderr.strip()[-300:])
+    if out.returncode == 0:
+        flask("revoke-ask-keys", "--tenant", str(tenant_id))
+        STATE.unlink()
+    return out.returncode
+
+
+if __name__ == "__main__":
+    sys.exit({"setup": setup, "teardown": teardown}[sys.argv[1]]())

@@ -8,6 +8,8 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   retries: 0,
+  // @shots (docs/screenshots, P5D) only when asked: SHOTS=1 npx playwright test --grep @shots
+  grepInvert: process.env.SHOTS ? undefined : /@shots/,
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8000",

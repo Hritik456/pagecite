@@ -2,7 +2,8 @@
 
     request:  {"question": "...", "stream": true}
     stream:   event: token      data: {"text": "..."}          (repeated)
-              event: citations  data: {"citations": [{n, document_id, title, page, page_to}], "abstained": bool}
+              event: citations  data: {"citations": [{n, document_id, title, page, page_to, quote}], "abstained": bool}
+              (quote: the ~280-char window of the cited chunk that best matches the question, P5D)
               event: error      data: {"code", "message", "request_id"}   (only if the model call fails)
     stream=false returns the same content as JSON: {answer, citations, abstained}.
 

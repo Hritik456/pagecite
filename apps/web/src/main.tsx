@@ -1,11 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import Demo from "./Demo";
+import PublicPage, { direction } from "./public/PublicPage";
+import { Link, usePath } from "./route";
 import "./index.css";
 
-// /config.json comes from Caddy (DEMO_ASK_KEY in the server's .env). With a key: the ask-only public demo.
-// Without one (dev, or a server not configured yet): the full console, where you paste your own key.
+// /config.json comes from Caddy (DEMO_ASK_KEY in the server's .env). With a key: the public page's live
+// demo works and the console is hidden. Without one (dev, or a server not configured yet): the public
+// page says the demo is not set up, and /console is the full console where you paste your own key.
 async function demoKey(): Promise<string | null> {
   try {
     const res = await fetch("/config.json", { cache: "no-store" });
@@ -36,12 +38,37 @@ function FakeBanner() {
   );
 }
 
+function ConsoleUnavailable() {
+  return (
+    <main className="mx-auto max-w-2xl px-5 py-16">
+      <h1 className="text-xl font-bold">The console isn't available on the public demo</h1>
+      <p className="mt-3">
+        It needs a workspace key, and this server only runs the ask-only demo.{" "}
+        <Link href="/" className="font-semibold underline underline-offset-4">
+          Back to PageCite
+        </Link>
+      </p>
+    </main>
+  );
+}
+
+function Shell({ demo, fake }: { demo: string | null; fake: boolean }) {
+  const path = usePath();
+  const onConsole = path.replace(/\/+$/, "") === "/console";
+  return (
+    <>
+      {fake && <FakeBanner />}
+      {onConsole ? demo ? <ConsoleUnavailable /> : <App /> : <PublicPage demoKey={demo} />}
+    </>
+  );
+}
+
+document.documentElement.dataset.direction = direction();
 const root = createRoot(document.getElementById("root")!);
 Promise.all([demoKey(), providers()]).then(([key, provider]) =>
   root.render(
     <StrictMode>
-      {provider === "fake" && <FakeBanner />}
-      {key ? <Demo demoKey={key} /> : <App />}
+      <Shell demo={key} fake={provider === "fake"} />
     </StrictMode>,
   ),
 );
