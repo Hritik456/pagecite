@@ -5,7 +5,8 @@
     uv run python scripts/prod_ingest.py --api https://pagecite.duckdns.org/api --timeout 1800
 
 1. Verifies every file in corpus/rbi-pdfs/ against eval/corpus.json (sha256, %PDF): the same corpus as
-   the eval.
+   the eval. Each file is uploaded under its reviewed readable title from corpus/titles.json (P5D), since
+   the demo shows the filename as the source's title; the run refuses if any title is missing.
 2. One batch: POST /batches, then PUT to the presigned S3 URL + POST /complete with 4 threads.
    (From this laptop the PUT is not a browser request, so the bucket CORS does not apply here.)
 3. Polls GET /batches/:id every 5 s, retrying transient errors, until every document is terminal.
@@ -30,6 +31,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from eval.build_corpus import PDF_DIR, load_manifest  # noqa: E402
 from eval.ingest_corpus import verify_files  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from corpus_titles import load_titles  # noqa: E402
 
 TERMINAL = {"INDEXED", "FAILED", "CANCELLED"}
 STAGES = ("parse", "chunk", "embed", "index")
@@ -73,10 +77,11 @@ def main() -> int:
         print("corpus folder does not match eval/corpus.json:\n  " + "\n  ".join(problems))
         return 2
     files = [f["file"] for f in manifest["files"]]
+    titles = load_titles(files)  # exits if any is missing or invalid: no silent hash names in the demo
     data = {f: (PDF_DIR / f).read_bytes() for f in files}
     headers = {"X-Tenant-Key": key}
 
-    spec = [{"name": f, "size": len(data[f]), "sha256": hashlib.sha256(data[f]).hexdigest(),
+    spec = [{"name": f"{titles[f]}.pdf", "size": len(data[f]), "sha256": hashlib.sha256(data[f]).hexdigest(),
              "mime": "application/pdf"} for f in files]
     started = time.monotonic()
     resp = requests.post(f"{args.api}/batches", json={"files": spec}, headers=headers, timeout=60)

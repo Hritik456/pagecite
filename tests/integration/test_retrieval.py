@@ -158,6 +158,7 @@ def test_sse_stream_tokens_then_one_citations_event(tenant_a, key_for, ask_app, 
         assert (c["title"], c["page"]) == (title, page)
         filename = db_scalar("SELECT filename FROM documents WHERE id = :d", d=c["document_id"])
         assert filename.rsplit(".", 1)[0] == title
+        assert c["quote"] and len(c["quote"]) <= 282  # the cited chunk's best window (P5D)
 
 
 def test_identifier_question_puts_the_exact_circular_first(tenant_a, key_for, ask_app, llm):

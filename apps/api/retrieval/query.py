@@ -47,12 +47,21 @@ def identifier_phrases(question: str) -> list[str]:
     return list(phrases)
 
 
+def query_terms(question: str) -> list[str]:
+    """The lowercase terms text_query() ORs for this question (stopwords dropped, capped at MAX_TERMS).
+
+    Identifier phrases are made of the same words, so they add nothing here. Also used to pick the quote
+    shown on a citation (prompt.best_window), so BM25 and the quote always agree on what was asked.
+    """
+    return _terms(question)[:MAX_TERMS]
+
+
 def text_query(question: str) -> str | None:
     """OR'd terms plus quoted identifier phrases, or None if nothing searchable is left.
 
     Only [a-z0-9] and spaces ever reach the query, so no RediSearch syntax can be injected.
     """
     phrases = [f'"{p}"' for p in identifier_phrases(question)]
-    terms = _terms(question)[:MAX_TERMS]
+    terms = query_terms(question)
     parts = phrases + terms
     return " | ".join(parts) if parts else None

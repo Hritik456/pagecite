@@ -80,7 +80,9 @@ def test_partial_abstain_is_not_abstain():
 
 
 def test_citation_payload():
-    assert block(2, 3, 4).citation() == {"n": 2, "document_id": 12, "title": "06-circulars", "page": 3, "page_to": 4}
+    assert block(2, 3, 4).citation() == {
+        "n": 2, "document_id": 12, "title": "06-circulars", "page": 3, "page_to": 4, "quote": "Some text.",
+    }
 
 
 def test_sse_frame_keeps_newlines_inside_one_data_line():

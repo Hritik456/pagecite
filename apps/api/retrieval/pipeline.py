@@ -19,7 +19,7 @@ from ..search_index import IndexConfig
 from .decompose import decompose, needs_decomposition
 from .llm import LLM, LLMError, LLMTimeout, Usage
 from .prompt import ABSTAIN, Block, answer_messages, extract_citations, is_abstain, title_from_filename
-from .query import text_query
+from .query import query_terms, text_query
 from .rerank import Candidate, rerank
 from .search import Hit, hybrid_search, merge_hits, vector_search
 from .usage import UsageLog
@@ -200,4 +200,5 @@ def answer_events(deps: RetrievalDeps, question: str, blocks: list[Block], usage
     valid, invalid = ([], []) if abstained else extract_citations(answer, len(blocks))
     usage.note(abstained=abstained, cited=len(valid), invalid_citations=len(invalid), uncited=not valid and not abstained)
     by_n = {b.n: b for b in blocks}
-    yield "citations", {"citations": [by_n[n].citation() for n in valid], "abstained": abstained}
+    terms = query_terms(question)  # the original question, not the sub-queries: it is what the user asked
+    yield "citations", {"citations": [by_n[n].citation(terms) for n in valid], "abstained": abstained}
