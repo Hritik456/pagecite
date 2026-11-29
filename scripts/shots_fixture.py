@@ -8,6 +8,7 @@ Refuses unless /health reports providers=fake. The keys are written only to apps
 whose name starts with "shots-", and never a protected tenant (eval-rbi, demo).
 """
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -24,6 +25,7 @@ PROTECTED = {"eval-rbi", "demo"}
 PREFIX = "shots-"
 sys.path.insert(0, str(ROOT / "scripts"))
 import smoke_ingest  # noqa: E402
+from corpus_titles import load_titles  # noqa: E402
 
 
 def sample_files() -> list[str]:
@@ -46,6 +48,26 @@ def sample_files() -> list[str]:
     if missing:
         raise SystemExit(f"missing in {PDF_DIR}: {missing[:3]} (run corpus/download-rbi-pdfs.ps1)")
     return files
+
+
+def upload_titled(key: str, files: list[str]) -> int:
+    """Like smoke_ingest.upload, but each file is named by its reviewed title (corpus/titles.json), as in prod."""
+    titles = load_titles(files)
+    data = {f: (PDF_DIR / f).read_bytes() for f in files}
+    headers = {"X-Tenant-Key": key}
+    spec = [
+        {"name": f"{titles[f]}.pdf", "size": len(data[f]), "sha256": hashlib.sha256(data[f]).hexdigest(),
+         "mime": "application/pdf"}
+        for f in files
+    ]
+    resp = requests.post(f"{API}/batches", json={"files": spec}, headers=headers, timeout=30)
+    resp.raise_for_status()
+    body = resp.json()
+    for up, f in zip(body["uploads"], files):
+        requests.put(up["presignedUrl"], data=data[f], headers=up["headers"], timeout=60).raise_for_status()
+        requests.post(f"{API}/documents/{up['documentId']}/complete", headers=headers, timeout=30).raise_for_status()
+    print(f"uploaded {len(files)} titled files -> batch {body['batchId']}")
+    return body["batchId"]
 
 
 def mysql(sql: str) -> str:
@@ -73,7 +95,7 @@ def setup() -> int:
     name = f"{PREFIX}{time.strftime('%Y%m%d-%H%M%S')}"
     key = smoke_ingest.seed_tenant(name, max_batch_files=20)
     tenant_id = int(mysql(f"SELECT id FROM tenants WHERE name='{name}'"))
-    batch_id, _ = smoke_ingest.upload(API, key, PDF_DIR, [{"file": f} for f in files])
+    batch_id = upload_titled(key, files)
     view = smoke_ingest.wait(API, key, batch_id, 600)
     ask_key = next(
         line.split("=", 1)[1].strip() for line in flask("create-ask-key", "--tenant", str(tenant_id)).splitlines()

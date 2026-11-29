@@ -129,6 +129,7 @@ The S3 objects (`tenant/...`) aren't in the dump. They stay in the bucket, and t
 
 See [deploy/aws-setup.md](deploy/aws-setup.md), steps 12–13.
 - `scripts/prod_ingest.py` uploads the 60 PDFs through the public API with the demo tenant's full key, from `PAGECITE_ADMIN_KEY` in your shell.
+  Each PDF is uploaded under its reviewed readable title from `corpus/titles.json` (made by `scripts/corpus_titles.py`; the run refuses a missing title), because the demo shows filenames as source titles. The local `eval-rbi` tenant keeps the original filenames, which `eval/golden.jsonl` refers to.
 - `sudo /opt/pagecite/sample-memory.sh` logs `free -m` and `docker stats` every 5 s to `/var/log/pagecite-mem.log`.
 - `sudo /opt/pagecite/oom-check.sh` reports OOM kills and restarts per container, plus kernel OOM lines.
 
