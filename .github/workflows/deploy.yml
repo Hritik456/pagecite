@@ -178,6 +178,6 @@ jobs:
             [ "$code" = 403 ] || { echo "::error::the demo key got HTTP $code on POST /batches, expected 403"; exit 1; }
             echo "demo key: 403 on upload, as required"
           else
-            echo "::warning::DEMO_ASK_KEY is not set on the server yet: the site shows the full console"
+            echo "::warning::DEMO_ASK_KEY is not set on the server yet: the public page shows the demo as not set up, and /console is open"
           fi
           echo "deployed $SHA, healthy over HTTPS"

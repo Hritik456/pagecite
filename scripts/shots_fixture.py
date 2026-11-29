@@ -1,10 +1,11 @@
 """Screenshot fixture for the web UI (P5D), on the running FAKE stack. No OpenAI calls.
 
-    uv run python scripts/shots_fixture.py setup      # tenant shots-<time>, ~12 RBI sample PDFs, an ask-only key
-    uv run python scripts/shots_fixture.py teardown   # purge exactly that tenant, delete the state file
+    uv run python scripts/shots_fixture.py setup      # shots-<time> with 12 titled RBI PDFs + an ask-only key,
+                                                      # and an empty shots-<time>-console tenant for console shots
+    uv run python scripts/shots_fixture.py teardown   # purge exactly those tenants, delete the state file
 
 Refuses unless /health reports providers=fake. The keys are written only to apps/web/e2e/.shots.json
-(gitignored), never printed. Teardown deletes only the tenant whose id AND name match the state file,
+(gitignored), never printed. Teardown deletes only the tenants whose id AND name match the state file,
 whose name starts with "shots-", and never a protected tenant (eval-rbi, demo).
 """
 
@@ -95,6 +96,11 @@ def setup() -> int:
     name = f"{PREFIX}{time.strftime('%Y%m%d-%H%M%S')}"
     key = smoke_ingest.seed_tenant(name, max_batch_files=20)
     tenant_id = int(mysql(f"SELECT id FROM tenants WHERE name='{name}'"))
+    # The console screenshots upload files: into their own empty tenant, so the demo tenant's
+    # retrieval only ever sees the sample circulars.
+    console_name = f"{name}-console"
+    console_key = smoke_ingest.seed_tenant(console_name, max_batch_files=20)
+    console_id = int(mysql(f"SELECT id FROM tenants WHERE name='{console_name}'"))
     batch_id = upload_titled(key, files)
     view = smoke_ingest.wait(API, key, batch_id, 600)
     ask_key = next(
@@ -102,19 +108,19 @@ def setup() -> int:
         if line.startswith("ask_key=")
     )
     STATE.write_text(
-        json.dumps({"tenantId": tenant_id, "name": name, "key": key, "askKey": ask_key, "batchId": batch_id}),
+        json.dumps({
+            "tenants": [{"id": tenant_id, "name": name}, {"id": console_id, "name": console_name}],
+            "askKey": ask_key, "consoleKey": console_key, "batchId": batch_id,
+        }),
         encoding="utf-8",
     )
     statuses = {d["status"] for d in view["documents"]}
-    print(f"tenant {name} (id {tenant_id}) ready: {statuses}")
+    print(f"tenant {name} (id {tenant_id}) ready: {statuses}; console tenant {console_name} (id {console_id})")
     return 0 if statuses == {"INDEXED"} else 1
 
 
-def teardown() -> int:
-    if not STATE.exists():
-        return 0
-    state = json.loads(STATE.read_text(encoding="utf-8"))
-    tenant_id, name = int(state["tenantId"]), str(state["name"])
+def purge(tenant_id: int, name: str) -> int:
+    """Purge one tenant, only if its id AND name match a shots- tenant in MySQL. Never a protected one."""
     actual = mysql(f"SELECT name FROM tenants WHERE id={tenant_id}")
     print(f"purge target: tenant id={tenant_id} name={name!r} (in MySQL: {actual!r})")
     if not name.startswith(PREFIX) or name in PROTECTED or actual != name:
@@ -128,8 +134,18 @@ def teardown() -> int:
     print(out.stdout.strip() or out.stderr.strip()[-300:])
     if out.returncode == 0:
         flask("revoke-ask-keys", "--tenant", str(tenant_id))
-        STATE.unlink()
     return out.returncode
+
+
+def teardown() -> int:
+    if not STATE.exists():
+        return 0
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    tenants = state.get("tenants") or [{"id": state["tenantId"], "name": state["name"]}]  # older state files
+    codes = [purge(int(t["id"]), str(t["name"])) for t in tenants]
+    if not any(codes):
+        STATE.unlink()
+    return max(codes)
 
 
 if __name__ == "__main__":

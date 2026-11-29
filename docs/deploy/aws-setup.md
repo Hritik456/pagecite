@@ -146,7 +146,7 @@ At <https://www.duckdns.org> (sign in), add the domain `pagecite` → current ip
    - `pagecite-api`, `pagecite-worker`, `pagecite-caddy` and `pagecite-migrate`
    - for each: Package settings → Change visibility → **Public**
 3. Actions → Deploy → **Re-run failed jobs**. The images already exist, so nothing is rebuilt.
-4. Check that <https://pagecite.duckdns.org> loads with a padlock, and that `https://pagecite.duckdns.org/api/health` shows the merge commit's sha. The page shows the full console until step 12.
+4. Check that <https://pagecite.duckdns.org> loads with a padlock, and that `https://pagecite.duckdns.org/api/health` shows the merge commit's sha. Until step 12 the public page says the demo is not set up, and `/console` is open.
 
 ## 12. Demo tenant + ask-only key (Session Manager)
 

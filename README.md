@@ -2,7 +2,45 @@
 
 PageCite answers questions from piles of PDF and DOCX files (policies, circulars, manuals) and **cites the page** each answer comes from. It is built as an async RAG platform. Files are uploaded straight to S3. Staged workers then parse, chunk, embed and index them. Answers use hybrid retrieval with citations and are checked by an eval harness.
 
-> Status: **P1 (upload pipeline)**, **P2 (staged workers → Redis vector + text index)**, **P3 (retries, DLQ, replay, cancel, chaos-tested)**, **P4 (hybrid retrieval with cited, streamed answers)** and **P5 Part A (eval harness, 200-document load test, CI)** are done: hybrid + rerank lifts hit@5 from 76.2% to 90.5% on real RBI circulars, and ingestion runs at 25.2 documents/min ([docs/results.md](docs/results.md)). Deploy (P5 Part B) is next. The full design is in [docs/specs.md](docs/specs.md), and the decisions are in [docs/adr/](docs/adr/).
+> Status: **P1–P4** (upload pipeline, staged workers, retries/DLQ/replay, hybrid retrieval with cited answers), **P5 Part A** (eval harness, load test, CI), **P5 Part B** (AWS deploy, built and verified in CI, not deployed yet), **P5C** (bug hunt and hardening) and **P5D** (the public page and console below) are done: hybrid + rerank lifts hit@5 from 76.2% to 90.5% on real RBI circulars, and ingestion runs at 25.2 documents/min ([docs/results.md](docs/results.md)). The full design is in [docs/specs.md](docs/specs.md), and the decisions are in [docs/adr/](docs/adr/).
+
+## What it is
+
+**Ask questions across hundreds of PDFs. Every answer shows the exact page it came from.**
+
+![The public page: the statement, and the live demo with one-click example questions](docs/screenshots/home-1440.png)
+
+**Who it's for**
+- Teams that work from policies, contracts or manuals: compliance, legal, support, HR.
+- Students with lecture notes and papers.
+- Analysts with reports.
+
+**Why it helps**
+- **Verifiable.** Every claim cites a numbered source. The source card shows the document, the page and the passage, and one click opens the PDF at that page.
+- **Honest.** When the documents don't support an answer, it says "Not found in the documents" instead of guessing.
+- **Built for volume.** Hundreds of PDFs are processed in the background, scanned pages included (OCR).
+- **Private per workspace.** Each tenant's documents are isolated, and every search is filtered by tenant inside the index query.
+
+The public demo is loaded with 60 public RBI circulars as sample data. They are only the sample: PageCite works on any document collection.
+
+| Answered: each `[n]` is a tab linked to its source | Not found: it says so instead of guessing |
+|---|---|
+| ![A cited answer with numbered source dividers](docs/screenshots/answered-linked-1440.png) | ![The abstained state](docs/screenshots/abstained-1440.png) |
+| **A limit reached: the API's own message** | **Phone (390 px)** |
+| ![The daily-limit error](docs/screenshots/error-1440.png) | ![The public page on a phone](docs/screenshots/home-390.png) |
+
+![The console: upload, per-stage progress with timings, replay](docs/screenshots/console-1440.png)
+
+> These screenshots come from the local stack with **fake providers** (`docker-compose.fake.yml`, no OpenAI calls), hence the FAKE PROVIDERS banner and the answer text, which is the fake model's (it echoes the first sentence of each source). Retrieval, citations and quotes are real. The abstained and error states use mocked responses. They will be replaced with real answers from the live site after deploy. Regenerate with `scripts/shots_fixture.py` and `SHOTS=1 npx playwright test --grep @shots` (apps/web).
+
+### Web app (P5D)
+
+- `/`: the public page. With `DEMO_ASK_KEY` set (prod), the live demo asks with that ask-only key and the console is hidden. Without it (dev), the demo says it isn't set up and links to the console.
+- `/console`: your workspace key, drag-and-drop upload, per-stage progress (parse, chunk, embed, index) with server-side timings, replay, cancel, dead letters.
+- React + TypeScript + Tailwind v4, no UI kit and no router library (two routes). One self-hosted font (Archivo, variable width). A strict CSP: no inline styles or scripts, and answers, titles and quotes are rendered as text, never HTML.
+- Each citation carries `quote`: the ~280-character window of the cited chunk that best matches the question's search terms.
+- Demo documents are uploaded under readable titles from [corpus/titles.json](corpus/titles.json) (`scripts/corpus_titles.py`), because the demo shows filenames as source titles.
+- Checks: Playwright with the CSP on (XSS, demo mode, errors, two-way citation linking, 360 px overflow, AA colour contrast, axe), and Lighthouse Accessibility 100 and Best Practices 100.
 
 ## Problem
 
