@@ -45,3 +45,8 @@ Thumbs.db
 corpus/rbi-pdfs/
 eval/out/
 load/out/
+
+# Playwright (P5C)
+apps/web/e2e/.state.json
+apps/web/test-results/
+apps/web/playwright-report/

@@ -39,6 +39,21 @@ def register_cli(app: Flask) -> None:
         click.echo(f"api_key={key}")
         click.echo("Store the key now: only its SHA-256 hash is saved.")
 
+    @app.cli.command("reconcile-stuck")
+    @click.option("--older-than-min", type=click.IntRange(min=0), default=None,
+                  help="Override STUCK_AFTER_MIN (0: everything in flight, for drills).")
+    @click.option("--dry-run", is_flag=True, help="List what would be requeued; write nothing.")
+    def reconcile_stuck_cmd(older_than_min: int | None, dry_run: bool) -> None:
+        """Re-enqueue the current stage of documents stuck in flight (a lost broker message). Ids only."""
+        from .reconcile import reconcile
+
+        state = app_state()
+        minutes = state.settings.stuck_after_min if older_than_min is None else older_than_min
+        with state.sessions() as session:
+            stuck, requeued = reconcile(session, minutes, dry_run=dry_run)
+        ids = ",".join(f"{s.document_id}:{s.stage}:v{s.version}" for s in stuck) or "-"
+        click.echo(f"stuck={len(stuck)} requeued={requeued} ids={ids}{' (dry run)' if dry_run else ''}")
+
     @app.cli.command("create-ask-key")
     @click.option("--tenant", "tenant_id", type=int, required=True)
     def create_ask_key_cmd(tenant_id: int) -> None:

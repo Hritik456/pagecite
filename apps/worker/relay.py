@@ -16,6 +16,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from apps.api.models import OutboxEvent, StageName
+from apps.api.reconcile import STAGE_REQUEUE
 from apps.api.request_log import configure_logging
 
 from .context import Enqueue, get_context
@@ -41,6 +42,9 @@ def relay_once(session: Session, enqueue: Enqueue, limit: int = 100) -> int:
         for event in events:
             if event.type == DOCUMENT_UPLOADED:
                 enqueue(TASK_NAMES[StageName.PARSE], event.payload["document_id"], event.payload["version"])
+            elif event.type == STAGE_REQUEUE:  # P5C B5: written by `flask reconcile-stuck` for a lost message
+                stage = StageName(event.payload["stage"])
+                enqueue(TASK_NAMES[stage], event.payload["document_id"], event.payload["version"])
             else:
                 log.warning("outbox_unknown_type id=%s type=%s", event.id, event.type)
         session.execute(

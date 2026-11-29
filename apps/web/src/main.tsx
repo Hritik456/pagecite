@@ -17,7 +17,31 @@ async function demoKey(): Promise<string | null> {
   }
 }
 
+// PROVIDERS=fake (dev stack for tests, docker-compose.fake.yml): answers are not real, so say so loudly.
+async function providers(): Promise<string | null> {
+  try {
+    const res = await fetch("/api/health", { cache: "no-store" });
+    const body = (await res.json()) as { providers?: unknown };
+    return typeof body.providers === "string" ? body.providers : null;
+  } catch {
+    return null;
+  }
+}
+
+function FakeBanner() {
+  return (
+    <div role="alert" className="bg-amber-400 px-4 py-2 text-center text-sm font-bold text-black">
+      FAKE PROVIDERS: answers and embeddings are test fakes, not OpenAI
+    </div>
+  );
+}
+
 const root = createRoot(document.getElementById("root")!);
-demoKey().then((key) =>
-  root.render(<StrictMode>{key ? <Demo demoKey={key} /> : <App />}</StrictMode>),
+Promise.all([demoKey(), providers()]).then(([key, provider]) =>
+  root.render(
+    <StrictMode>
+      {provider === "fake" && <FakeBanner />}
+      {key ? <Demo demoKey={key} /> : <App />}
+    </StrictMode>,
+  ),
 );

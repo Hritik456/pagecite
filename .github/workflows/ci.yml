@@ -63,6 +63,16 @@ jobs:
         # the real-Tesseract test skips when tesseract is not installed.
         run: uv run pytest -q
 
+  lint:
+    name: lint (ruff, bug rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: ruff (F, B, S, BLE, ASYNC, PLE; triage in pyproject.toml)
+        run: uv run --frozen --only-dev ruff check apps eval load scripts tests
+
   web:
     name: web build
     runs-on: ubuntu-latest
@@ -84,6 +94,12 @@ jobs:
           if grep -rEn 'pca?_[A-Za-z0-9_-]{20,}' dist; then
             echo "::error::a pc_/pca_ key is in the web bundle"; exit 1
           fi
+      - name: Playwright smoke (@smoke specs mock the API; no stack needed)
+        run: |
+          npx playwright install --with-deps chromium
+          npx vite preview --port 4173 --strictPort &
+          for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+          E2E_BASE_URL=http://localhost:4173 npm run e2e:smoke
 
   deploy-config:
     name: deploy config
@@ -94,7 +110,7 @@ jobs:
       - name: docker-compose.prod.yml renders
         run: |
           printf '%s\n' SITE_ADDRESS=pagecite.duckdns.org MYSQL_DATABASE=pagecite MYSQL_USER=pagecite \
-            MYSQL_PASSWORD=x MYSQL_ROOT_PASSWORD=y > /tmp/ci.env
+            MYSQL_PASSWORD=x MYSQL_ROOT_PASSWORD=y S3_ORIGIN=https://example.s3.ap-south-1.amazonaws.com > /tmp/ci.env
           cp /tmp/ci.env .env  # env_file: .env (the real one only exists on the server)
           IMAGE_TAG=${{ github.sha }} docker compose -f docker-compose.prod.yml --env-file /tmp/ci.env --profile migrate config -q
           rm .env

@@ -27,7 +27,6 @@ Results go to docs/results.md. Exit code 0 only if every run passes. Uses real O
 
 import argparse
 import hashlib
-import io
 import json
 import random
 import subprocess

@@ -35,6 +35,9 @@ def create_app(
     # Only Caddy reaches the API (no published port): trust exactly one X-Forwarded-For hop, the one
     # Caddy appends, so request.remote_addr is the client and a client-sent header can't spoof it.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+    # Request bodies are small JSON (uploads go straight to S3). Caddy caps /api at 1 MB too, but the API
+    # must not depend on the proxy for that: anything larger is 413 before it is buffered (P5C B1).
+    app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
     engine = make_engine(settings.database_url)
     app.extensions[EXTENSION_KEY] = AppState(
         settings=settings,
@@ -54,7 +57,7 @@ def create_app(
 
     @app.get("/health", endpoint="health")
     def health():
-        return jsonify({"status": "ok", "sha": settings.git_sha})
+        return jsonify({"status": "ok", "sha": settings.git_sha, "providers": settings.providers})
 
     app.register_blueprint(batches_bp)
     app.register_blueprint(documents_bp)

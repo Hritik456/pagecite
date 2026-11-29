@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # Attempts per (document, stage, version), counting retries AND redeliveries after a crash.
     # 8 = 1 + 5 retries + 2 redeliveries; a poison document then lands in the DLQ instead of looping.
     stage_attempt_limit: int = 8
+    # P5C B5: a document in flight with no change for this long is "stuck" (its broker message was lost)
+    # and `flask reconcile-stuck` re-enqueues its current stage. Must exceed the visibility timeout + the
+    # max retry backoff, so a redelivery that is still coming isn't mistaken for a loss.
+    stuck_after_min: int = 60
 
     # Fault injection for the chaos/DLQ demo only (docs/adr/0003). Refused in production.
     fault_embed_429_prefix: str | None = None
@@ -98,6 +102,11 @@ class Settings(BaseSettings):
     spend_reserve_usd: float = 0.01  # reserved before each /ask (worst case), settled to the actual cost
     ask_max_chars: int = 500
 
+    # openai | fake. fake (dev only, docker-compose.fake.yml): FakeEmbedder + FakeStreamingLLM, no network,
+    # no cost. Refused with APP_ENV=production, like fault injection.
+    providers: str = "openai"
+    fake_stream_delay_s: float = 0.0  # fake only: seconds per streamed word (load tests)
+
     # Build identity: baked into the image (Dockerfile ARG), shown by /health.
     git_sha: str = "dev"
 
@@ -112,6 +121,12 @@ class Settings(BaseSettings):
         for (a, va), (b, vb) in zip(chain, chain[1:]):
             if not va < vb:
                 raise ValueError(f"{a} ({va}) must be < {b} ({vb}): a task must finish inside the visibility timeout")
+        if self.stuck_after_min * 60 <= self.broker_visibility_timeout_s + self.retry_backoff_max_s:
+            raise ValueError(
+                f"STUCK_AFTER_MIN ({self.stuck_after_min} min) must exceed BROKER_VISIBILITY_TIMEOUT_S + "
+                f"RETRY_BACKOFF_MAX_S ({self.broker_visibility_timeout_s + self.retry_backoff_max_s} s): a redelivery "
+                "still on its way would otherwise be requeued as lost"
+            )
         if not self.retry_backoff_max_s < self.broker_visibility_timeout_s:
             raise ValueError(
                 f"RETRY_BACKOFF_MAX_S ({self.retry_backoff_max_s}) must be < BROKER_VISIBILITY_TIMEOUT_S "
@@ -138,6 +153,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_faults_in_production(self) -> "Settings":
+        if self.providers not in ("openai", "fake"):
+            raise ValueError("PROVIDERS must be openai or fake")
+        if self.app_env.lower() == "production" and self.providers != "openai":
+            raise ValueError("PROVIDERS=fake is not allowed with APP_ENV=production")
         if self.app_env.lower() == "production":
             fault_vars = sorted(k for k in os.environ if k.upper().startswith(FAULT_ENV_PREFIX))
             if self.fault_embed_429_prefix or fault_vars:

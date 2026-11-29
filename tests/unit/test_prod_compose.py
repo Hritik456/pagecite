@@ -49,7 +49,7 @@ def test_only_caddy_publishes_ports():
 def test_secrets_only_where_needed():
     with_env_file = sorted(n for n, s in SERVICES.items() if "env_file" in s)
     assert with_env_file == ["api", "relay", "worker"]
-    assert set(SERVICES["caddy"]["environment"]) == {"SITE_ADDRESS", "DEMO_ASK_KEY"}
+    assert set(SERVICES["caddy"]["environment"]) == {"SITE_ADDRESS", "DEMO_ASK_KEY", "S3_ORIGIN"}
 
 
 def test_worker_consumes_all_stage_queues_with_one_process():

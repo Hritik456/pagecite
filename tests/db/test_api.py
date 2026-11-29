@@ -37,7 +37,7 @@ def assert_envelope(resp, status: int, code: str):
 
 
 def test_health_needs_no_key(client):
-    assert client.get("/health").get_json() == {"status": "ok", "sha": "dev"}
+    assert client.get("/health").get_json() == {"status": "ok", "sha": "dev", "providers": "openai"}
 
 
 def test_health_reports_the_build_sha(test_env, fake_storage):
@@ -338,3 +338,9 @@ def test_document_url_is_tenant_scoped(client, make_tenant, fake_storage):
     assert body["expiresIn"] == 900
 
     assert_envelope(client.get(f"/documents/{up['documentId']}/url", headers=auth(key_b)), 404, "NOT_FOUND")
+
+
+def test_health_reports_fake_providers(test_env, fake_storage):
+    app = make_test_app(test_env, fake_storage, providers="fake")
+    assert app.test_client().get("/health").get_json()["providers"] == "fake"
+    app.extensions["pagecite"].engine.dispose()

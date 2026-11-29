@@ -35,6 +35,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
       DEMO_ASK_KEY: ${DEMO_ASK_KEY:-}
+      S3_ORIGIN: ${S3_ORIGIN:?set S3_ORIGIN in .env (CSP connect-src for presigned PUTs)}
     ports:
       - "80:80"
       - "443:443"

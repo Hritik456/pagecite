@@ -76,6 +76,25 @@ To reset the limits, delete their keys. **Never run `FLUSHDB`/`FLUSHALL` on any 
 sudo /opt/pagecite/pc exec redis sh -c "redis-cli -n 2 --scan --pattern 'pagecite:*' | xargs -r redis-cli -n 2 unlink"
 ```
 
+## Stuck documents (lost broker messages)
+
+If Redis loses a message the relay already published (a crash between AOF syncs, an unclean stop), the
+document would stay UPLOADED/PARSING/... forever. `/etc/cron.d/pagecite-reconcile` (written by
+`bootstrap.sh`) runs every 10 minutes:
+
+```sh
+sudo /opt/pagecite/pc exec api flask --app apps.api reconcile-stuck --dry-run   # what it would requeue
+sudo /opt/pagecite/pc exec api flask --app apps.api reconcile-stuck             # requeue now
+tail /var/log/pagecite-reconcile.log                                             # stuck=N requeued=N ids=<doc>:<stage>:v<n>
+```
+
+A document counts as stuck when it is in flight and unchanged for `STUCK_AFTER_MIN` (60, longer than the
+visibility timeout + max retry backoff), has no unpublished outbox event, and its current stage didn't start
+or get requeued within that window. MySQL computes every cutoff. The requeue is a `stage.requeue` outbox
+event for the same document and version, so the stage's idempotency keys apply (finished stages answer
+*duplicate* and pass the document on). It requeues each stuck stage at most once per window, and a MySQL
+named lock keeps two runs from overlapping.
+
 ## Stop and start the instance to save credits
 
 - **Stop:** EC2 → `pagecite` → Instance state → **Stop**. While stopped you pay only for the 20 GB disk (about $1.8/month) and the Elastic IP (about $3.6/month); the instance itself costs nothing.

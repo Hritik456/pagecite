@@ -257,3 +257,30 @@ def test_get_batch_reports_per_stage_progress(client, fake_storage, make_tenant,
 
 def client_batch_id(client, key: str, document_id: int) -> int:
     return client.get(f"/documents/{document_id}", headers=auth(key)).get_json()["document"]["batchId"]
+
+
+def test_two_relays_in_parallel_never_publish_an_event_twice(client, fake_storage, make_tenant, clean_db, ctx):
+    """P5C race: two relay processes polling at once (SKIP LOCKED) enqueue each event exactly once."""
+    import threading
+
+    _, key = make_tenant(max_batch_files=40)
+    ids = upload(client, fake_storage, key, [(f"d{i}.pdf", SAMPLE.read_bytes()) for i in range(30)])
+    recs = [Recorder(), Recorder()]
+    barrier = threading.Barrier(2)
+
+    def relay(rec):
+        barrier.wait()
+        while True:
+            with ctx.sessions() as session:
+                if relay_once(session, rec, limit=3) == 0:
+                    return
+
+    threads = [threading.Thread(target=relay, args=(r,)) for r in recs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    enqueued = [c[1] for r in recs for c in r.calls]
+    assert sorted(enqueued) == sorted(ids)  # every document once, none twice
+    with clean_db.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM outbox_events WHERE published_at IS NULL")).scalar() == 0

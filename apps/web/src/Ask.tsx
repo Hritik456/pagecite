@@ -86,7 +86,7 @@ export default function Ask({ tenantKey }: { tenantKey: string }) {
 
       {(answer || busy) && (
         <div
-          className={`whitespace-pre-wrap rounded border px-4 py-3 text-sm leading-6 ${
+          className={`min-w-0 whitespace-pre-wrap break-words rounded border px-4 py-3 text-sm leading-6 ${
             abstained || answer.trim() === ABSTAIN
               ? "border-amber-200 bg-amber-50 text-amber-900"
               : "border-slate-200 bg-slate-50"
