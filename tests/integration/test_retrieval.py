@@ -158,6 +158,7 @@ def test_sse_stream_tokens_then_one_citations_event(tenant_a, key_for, ask_app, 
         assert (c["title"], c["page"]) == (title, page)
         filename = db_scalar("SELECT filename FROM documents WHERE id = :d", d=c["document_id"])
         assert filename.rsplit(".", 1)[0] == title
+        assert c["quote"] and len(c["quote"]) <= 282  # the cited chunk's best window (P5D)
 
 
 def test_identifier_question_puts_the_exact_circular_first(tenant_a, key_for, ask_app, llm):
@@ -234,7 +235,7 @@ def test_more_concurrent_streams_than_pool_connections(tenant_a, key_for, ask_ap
     def worker(i: int) -> None:
         try:
             results[i] = ask(ask_app, key, "What daily allowance does FIAS/HR/2025-26/014 set?").get_data(as_text=True)
-        except Exception as exc:  # BrokenBarrierError if streams were stuck waiting for a connection
+        except Exception as exc:  # noqa: BLE001 - record any failure of a stream; BrokenBarrierError if streams were stuck waiting for a connection
             results[i] = f"FAILED {type(exc).__name__}"
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
@@ -285,3 +286,25 @@ def test_presigned_get_serves_the_pdf_inline(tenant_a, key_for, ask_app):
     assert got.headers["Content-Type"] == "application/pdf"
     assert got.headers["Content-Disposition"].startswith("inline")
     assert got.content[:5] == b"%PDF-"
+
+
+NASTY_QUESTIONS = [
+    "@tenant:{999} what is the allowance?", "* | @tenant:{1}", '"unterminated phrase', "-allowance",
+    "rate=>[KNN 10 @embedding $vec]", "'; DROP TABLE chunks; --", "%' OR 1=1 --", "\\ { } [ ] ( ) ~ ^",
+    "\u202e\u0000 allowance", "FIAS/HR/2025-26/014 @doc_id:{1}",
+]
+
+
+@pytest.mark.parametrize("strategy", ["vector_only", "hybrid", "hybrid_rerank"])
+def test_hostile_questions_never_error_or_cross_tenants(tenant_a, make_tenant, key_for, ask_app, strategy):
+    """P5C: SQL / RediSearch metacharacters reach FT.HYBRID only as plain terms; results stay in-tenant."""
+    tenant_id, ids = tenant_a
+    deps = deps_of(ask_app)
+    for question in NASTY_QUESTIONS:
+        retrieved = retrieve(deps, tenant_id, question, RetrievalConfig(strategy=strategy, decompose=False),
+                             UsageLog("fuzz", tenant_id))
+        assert {b.document_id for b in retrieved.blocks} <= set(ids.values()), question
+    other_id, _ = make_tenant("other", max_file_mb=5, max_batch_files=5)
+    for question in NASTY_QUESTIONS:
+        assert retrieve(deps, other_id, question, RetrievalConfig(strategy=strategy, decompose=False),
+                        UsageLog("fuzz", other_id)).blocks == []

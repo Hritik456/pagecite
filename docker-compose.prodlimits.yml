@@ -1,0 +1,17 @@
+# Dev-only override (P5C stress): the dev services with the prod memory limits of docker-compose.prod.yml
+# and prod's single gunicorn worker. Prod runs one worker for all four queues (700M); dev keeps its four
+# workers, so that budget is split (parse 400M, the others 160M each, 880M in total, slightly more).
+#   docker compose -f docker-compose.yml -f docker-compose.fake.yml -f docker-compose.prodlimits.yml up -d
+services:
+  caddy: { mem_limit: 96m }
+  api:
+    mem_limit: 288m
+    environment:
+      WEB_CONCURRENCY: "1"
+  relay: { mem_limit: 224m }
+  worker-parse: { mem_limit: 400m }
+  worker-chunk: { mem_limit: 160m }
+  worker-embed: { mem_limit: 160m }
+  worker-index: { mem_limit: 160m }
+  mysql: { mem_limit: 416m }
+  redis: { mem_limit: 320m }

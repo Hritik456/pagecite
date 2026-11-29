@@ -22,6 +22,7 @@ class AppState:
     sessions: sessionmaker[Session]
     storage: Storage
     retrieval: Any = None  # RetrievalDeps, built on first /ask (or injected by tests)
+    limits: Any = None  # apps.api.limits.Limits when any demo limit is configured (P5B), else None
     _retrieval_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -43,6 +44,16 @@ def build_retrieval(state: "AppState"):
     from .search_index import index_config, make_redis
 
     s = state.settings
+    if s.providers == "fake":  # dev only (Settings refuses it in production): no network, no cost
+        from apps.worker.embedding import FakeEmbedder
+
+        from .retrieval.fake import FakeStreamingLLM
+
+        return RetrievalDeps(
+            settings=s, sessions=state.sessions, redis=make_redis(s.redis_url), index=index_config(s),
+            embedder=FakeEmbedder(dim=s.embed_dim, model=s.openai_embed_model),
+            llm=FakeStreamingLLM(delay_s=s.fake_stream_delay_s),
+        )
     key = s.openai_api_key.get_secret_value() if s.openai_api_key else ""
     return RetrievalDeps(
         settings=s,
@@ -61,6 +72,7 @@ def build_retrieval(state: "AppState"):
 class TenantContext:
     id: int
     limits: TenantLimits
+    scope: str = "full"  # full (tenants.api_key_hash) | ask (api_keys, read + POST /ask only)
 
 
 def app_state() -> AppState:
@@ -82,6 +94,10 @@ def close_session(_exc: BaseException | None = None) -> None:
 
 def get_storage() -> Storage:
     return app_state().storage
+
+
+def get_limits():
+    return app_state().limits
 
 
 def current_tenant() -> TenantContext:

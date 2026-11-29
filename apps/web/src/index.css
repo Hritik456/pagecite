@@ -1,1 +1,53 @@
+@import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
+
+/* Index Tabs (P5D). Text-on-colour pairs are kept at WCAG AA by e2e "palette contrast". */
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-ink: #1f2430;
+  --color-muted: #4a5060;
+  --color-mist: #eef0f3;
+  --color-ultra: #2638c9;
+  --color-signal: #c0142d;
+  /* citation n gets tab colour (n - 1) % 4 */
+  --color-sage: #bbd5c4;
+  --color-sky: #c3d8f0;
+  --color-lilac: #d8cff0;
+  --color-straw: #ebdd9a;
+  /* disabled controls: reduced contrast, still readable */
+  --color-off-line: #a3a8b3;
+  --color-off-ink: #5e6472;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: #fff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  :focus-visible {
+    outline: 2.5px solid var(--color-ultra);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* The streaming caret: the only motion that is not a reply to the user. */
+  .caret {
+    animation: caret 1s steps(2, start) infinite;
+  }
+  @keyframes caret {
+    to {
+      visibility: hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret {
+      animation: none;
+    }
+  }
+}

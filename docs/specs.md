@@ -115,7 +115,7 @@ batch: DONE if all INDEXED, PARTIAL if some FAILED
 | `POST /documents/:id/complete` | `HEAD` the S3 object and verify size, checksum and tenant prefix → UPLOADED + outbox |
 | `GET /batches/:id` · `GET /documents/:id` | progress and per-stage status |
 | `POST /documents/:id/replay` · `POST /batches/:id/cancel` · `DELETE /documents/:id` | delete removes the MySQL rows, the Redis keys and the S3 object |
-| `POST /ask` body `{question, stream:true}` | SSE tokens, then a final `citations` event |
+| `POST /ask` body `{question, stream:true}` | SSE tokens, then a final `citations` event: `[{n, document_id, title, page, page_to, quote}]`, where `quote` is the ~280-char window of the cited chunk that best matches the question |
 | `POST /eval/run` body `{config}` · `GET /eval/runs` | comparison report |
 
 ## 7. Key flows

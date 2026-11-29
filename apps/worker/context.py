@@ -75,6 +75,10 @@ def build_context(settings: Settings | None = None) -> WorkerContext:
         OpenAIEmbedder(key, settings.openai_embed_model, settings.embed_dim, max_retries=0)
         if key else UnconfiguredEmbedder()
     )
+    if settings.providers == "fake":  # dev only; Settings refuses it in production
+        from .embedding import FakeEmbedder
+
+        embedder = FakeEmbedder(dim=settings.embed_dim, model=settings.openai_embed_model)
     if settings.fault_embed_429_prefix:  # chaos/DLQ demo only; Settings refuses this in production
         embedder = FaultyEmbedder(embedder, settings.fault_embed_429_prefix)
     return WorkerContext(

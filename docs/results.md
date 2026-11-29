@@ -78,6 +78,17 @@ The run's details stored block numbers but not chunk ids, so not every verdict c
 - Async ingestion (S3 presigned uploads → staged Celery workers → MySQL + Redis index) processed **200 PDFs (1,278 pages) at 25.2 documents/min** with 0 failures on a 4-CPU Docker Desktop, with per-stage p95 timings and queue depths that located the bottleneck (parsing); the load test also found and fixed a proxy keep-alive race that returned 502s.
 
 
+## Stress: /ask under the prod memory limits, fake providers (P5C, 2026-11-29)
+
+- **Stack:** `docker compose -f docker-compose.yml -f docker-compose.fake.yml -f docker-compose.prodlimits.yml`: the dev services with prod's `mem_limit`s and **one gunicorn worker × 8 threads** (as in prod). `PROVIDERS=fake`, so no OpenAI calls and an instant answer: the latency below is the API's own (queueing for its 8 threads, retrieval on the real Redis index, MySQL reads).
+- **Load:** k6 ([load/k6_ask.js](../load/k6_ask.js)), `POST /api/ask` with SSE. **50 concurrent clients for 60 s**, then a **spike from 0 to 100 in 15 s, held 30 s**. The rate limits are off for this run; they are covered by the integration tests.
+
+| Requests | Failed | Throughput | p50 | p95 | max | API peak memory | OOM kills / restarts | Pool or worker timeouts |
+|---|---|---|---|---|---|---|---|---|
+| 3,995 | **0** (100% had a `citations` event) | 34.6 req/s | 1.42 s | 2.93 s | 6.43 s | 199 / 288 MiB | 0 / 0 | 0 |
+
+Saturation shows up as queueing, not errors: with 8 threads and 50–100 clients, a request waits for a thread. No DB pool exhaustion: retrieval releases its connection before streaming (P4), so an SSE stream holds a thread, not a connection.
+
 ## Chaos: embed worker killed mid-run (2026-11-24 17:54 UTC)
 
 - Commit `ad682c0` (+ uncommitted changes); `scripts/chaos_embed.py --runs 3 --mode container`, 50 PDFs per run, real OpenAI embeddings.

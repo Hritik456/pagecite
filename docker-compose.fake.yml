@@ -1,0 +1,17 @@
+# Dev-only override (P5C): the running stack with fake providers, no OpenAI calls, no cost.
+#   docker compose -f docker-compose.yml -f docker-compose.fake.yml up -d
+# api, relay and workers use FakeEmbedder + FakeStreamingLLM (apps/api/retrieval/fake.py); the key is
+# blanked so a real call is impossible. /health reports "providers": "fake" and the web UI shows a
+# FAKE PROVIDERS banner. Settings refuses PROVIDERS=fake with APP_ENV=production.
+x-fake: &fake
+  environment:
+    PROVIDERS: fake
+    OPENAI_API_KEY: ""
+
+services:
+  api: *fake
+  relay: *fake
+  worker-parse: *fake
+  worker-chunk: *fake
+  worker-embed: *fake
+  worker-index: *fake

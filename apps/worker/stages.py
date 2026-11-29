@@ -372,6 +372,27 @@ def run_stage(
             # Duplicate included: the first run may have died between its commit and this enqueue.
             if next_stage is not None:
                 ctx.enqueue(TASK_NAMES[next_stage], document_id, version)
+    except Exception as exc:
+        # P5C B4: the database (or Redis) itself failed outside the handler's error handling: in
+        # begin_stage, or while recording the failure (rollback / mark_retry_wait / dead_letter on a dead
+        # connection). Escaping raw, the task would fail and be acked: the message lost, the stage stuck
+        # RUNNING or the document UPLOADED forever. A transient error becomes a Celery retry instead (no
+        # DB needed for that); anything else is re-raised, and the broker redelivers it (the app sets
+        # task_acks_on_failure_or_timeout=False; the attempt limit still ends a poison document in the DLQ).
+        from celery.exceptions import Retry
+
+        if isinstance(exc, Retry):
+            raise
+        err = classify(exc)
+        if isinstance(err, TransientError) and task is not None:
+            retries = task.request.retries
+            countdown = retry_countdown(retries, err.retry_after, s.retry_backoff_max_s)
+            log.warning(
+                "stage_infra_error stage=%s document_id=%s version=%s code=%s retry=%s countdown_s=%s",
+                stage.value, document_id, version, err.code, retries + 1, countdown,
+            )
+            raise task.retry(exc=err, countdown=countdown) from exc
+        raise
     finally:
         session.close()
 
