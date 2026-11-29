@@ -1,4 +1,5 @@
-/** Public page copy, shared by both directions. Plain, specific, no marketing words. */
+/** Public page copy. Plain and specific; no marketing words. RBI is named only where the demo explains
+ * its sample data. */
 
 export const STATEMENT = "Ask questions across hundreds of PDFs. Every answer shows the exact page it came from.";
 
@@ -19,10 +20,43 @@ export const EXAMPLES: Example[] = [
 ];
 
 export const SAMPLE_NOTE =
-  "Loaded with 60 public RBI circulars as sample data. Up to 10 questions a minute and 20 a day per visitor.";
+  "Loaded with 60 public RBI circulars (September to November 2026) as sample data. Up to 10 questions a minute and 20 a day per visitor.";
 
 export const NO_DEMO =
   "The live demo isn't set up on this server. Open the console and ask with your own workspace key.";
 
-export const ABSTAIN_HELP =
-  "None of the documents loaded here support an answer, so PageCite doesn't guess. Try different wording, or ask about something the documents cover.";
+export const AUDIENCES = [
+  {
+    who: "Teams that work from policies, contracts or manuals",
+    why: "Compliance, legal, support and HR answer from the current document and show the page that says so.",
+  },
+  {
+    who: "Students",
+    why: "Ask across lecture notes and papers, then go straight to the page a point comes from.",
+  },
+  {
+    who: "Analysts",
+    why: "Find a figure in a stack of reports and check it in context before you use it.",
+  },
+];
+
+export const BENEFITS = [
+  {
+    name: "Verifiable",
+    text: "Every claim carries a numbered source. One click opens the PDF at that page.",
+  },
+  {
+    name: "Honest",
+    text: "When the documents don't support an answer, it says “Not found in the documents” instead of guessing.",
+  },
+  {
+    name: "Built for volume",
+    text: "Upload hundreds of PDFs at once. They are processed in the background, scanned pages included (OCR).",
+  },
+  {
+    name: "Private per workspace",
+    text: "Each workspace's documents are kept apart, and every search is filtered to its workspace inside the index.",
+  },
+];
+
+export const STACK = ["Flask", "Celery", "MySQL", "Redis", "S3", "React", "Caddy", "AWS"];

@@ -1,31 +1,22 @@
-@import "@fontsource-variable/newsreader/opsz.css";
-@import "@fontsource-variable/newsreader/opsz-italic.css";
-@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 @import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
 
+/* Index Tabs (P5D). Text-on-colour pairs are kept at WCAG AA by e2e "palette contrast". */
 @theme {
-  /* Direction A: Margin Notes */
-  --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
-  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
-  --color-paper: #f5f7f6;
-  --color-ink: #1d2733;
-  --color-pencil: #5b6573;
-  --color-rule: #cdd3d8;
-  --color-hl: #f6e27a;
-  --color-proof: #b42318;
-
-  /* Direction B: Index Tabs */
-  --font-archivo: "Archivo Variable", system-ui, sans-serif;
-  --color-b-ink: #1f2430;
-  --color-b-muted: #4a5060;
-  --color-b-grey: #eef0f3;
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-ink: #1f2430;
+  --color-muted: #4a5060;
+  --color-mist: #eef0f3;
   --color-ultra: #2638c9;
+  --color-signal: #c0142d;
+  /* citation n gets tab colour (n - 1) % 4 */
   --color-sage: #bbd5c4;
   --color-sky: #c3d8f0;
   --color-lilac: #d8cff0;
   --color-straw: #ebdd9a;
-  --color-signal: #c0142d;
+  /* disabled controls: reduced contrast, still readable */
+  --color-off-line: #a3a8b3;
+  --color-off-ink: #5e6472;
 }
 
 @layer base {
@@ -33,33 +24,20 @@
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
-  html[data-direction="a"] body {
-    background: var(--color-paper);
+  body {
+    background: #fff;
     color: var(--color-ink);
     font-family: var(--font-sans);
   }
-  html[data-direction="b"] body {
-    background: #fff;
-    color: var(--color-b-ink);
-    font-family: var(--font-archivo);
-  }
-  /* One visible focus ring everywhere, in the direction's ink. */
   :focus-visible {
-    outline: 2.5px solid currentColor;
+    outline: 2.5px solid var(--color-ultra);
     outline-offset: 2px;
-  }
-  html[data-direction="a"] :focus-visible {
-    outline-color: var(--color-ink);
-  }
-  html[data-direction="b"] :focus-visible {
-    outline-color: var(--color-ultra);
   }
 }
 
 @layer components {
   /* The streaming caret: the only motion that is not a reply to the user. */
-  .caret-a,
-  .caret-b {
+  .caret {
     animation: caret 1s steps(2, start) infinite;
   }
   @keyframes caret {
@@ -68,8 +46,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .caret-a,
-    .caret-b {
+    .caret {
       animation: none;
     }
   }
