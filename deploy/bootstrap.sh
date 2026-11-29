@@ -66,6 +66,14 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 0 21 * * * root [ -x /opt/pagecite/backup.sh ] && /opt/pagecite/backup.sh >> /var/log/pagecite-backup.log 2>&1
 EOF
 chmod 644 /etc/cron.d/pagecite-backup
+
+log "every 10 min: re-enqueue documents stuck in flight by a lost broker message (P5C B5)"
+cat > /etc/cron.d/pagecite-reconcile <<'EOF'
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+*/10 * * * * root [ -x /opt/pagecite/pc ] && /opt/pagecite/pc exec -T api flask --app apps.api reconcile-stuck >> /var/log/pagecite-reconcile.log 2>&1
+EOF
+chmod 644 /etc/cron.d/pagecite-reconcile
 cat > /etc/logrotate.d/pagecite <<'EOF'
 /var/log/pagecite-*.log {
   weekly

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # Attempts per (document, stage, version), counting retries AND redeliveries after a crash.
     # 8 = 1 + 5 retries + 2 redeliveries; a poison document then lands in the DLQ instead of looping.
     stage_attempt_limit: int = 8
+    # P5C B5: a document in flight with no change for this long is "stuck" (its broker message was lost)
+    # and `flask reconcile-stuck` re-enqueues its current stage. Must exceed the visibility timeout + the
+    # max retry backoff, so a redelivery that is still coming isn't mistaken for a loss.
+    stuck_after_min: int = 60
 
     # Fault injection for the chaos/DLQ demo only (docs/adr/0003). Refused in production.
     fault_embed_429_prefix: str | None = None
@@ -117,6 +121,12 @@ class Settings(BaseSettings):
         for (a, va), (b, vb) in zip(chain, chain[1:]):
             if not va < vb:
                 raise ValueError(f"{a} ({va}) must be < {b} ({vb}): a task must finish inside the visibility timeout")
+        if self.stuck_after_min * 60 <= self.broker_visibility_timeout_s + self.retry_backoff_max_s:
+            raise ValueError(
+                f"STUCK_AFTER_MIN ({self.stuck_after_min} min) must exceed BROKER_VISIBILITY_TIMEOUT_S + "
+                f"RETRY_BACKOFF_MAX_S ({self.broker_visibility_timeout_s + self.retry_backoff_max_s} s): a redelivery "
+                "still on its way would otherwise be requeued as lost"
+            )
         if not self.retry_backoff_max_s < self.broker_visibility_timeout_s:
             raise ValueError(
                 f"RETRY_BACKOFF_MAX_S ({self.retry_backoff_max_s}) must be < BROKER_VISIBILITY_TIMEOUT_S "
